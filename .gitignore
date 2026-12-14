@@ -1,0 +1,9 @@
+# Build files
+/montownia
+*.o
+
+# Logs
+*.log
+
+# Editor settings
+.vscode/
