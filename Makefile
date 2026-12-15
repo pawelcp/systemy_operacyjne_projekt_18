@@ -1,8 +1,8 @@
 CXX = g++
 CXXFLAGS = -Wall -Wextra -std=c++17
 TARGET = montownia
-SOURCES = src/main.cpp src/config.cpp
-HEADERS = src/config.h
+SOURCES = src/main.cpp src/config.cpp src/processes.cpp
+HEADERS = src/config.h src/processes.h
 
 all: $(TARGET)
 

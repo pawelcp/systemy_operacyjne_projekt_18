@@ -1,6 +1,7 @@
 #include <iostream>
 #include <stdexcept>
 #include "config.h"
+#include "processes.h"
 
 int main()
 {
@@ -15,10 +16,14 @@ int main()
     }
     catch (const std::runtime_error& error)
     {
-        // obsluga bledu odczytu danych
+        // Obsluga bledu odczytu danych
         std::cerr << "Blad: " << error.what() << '\n';
         return 1;
     }
 
-    return 0;
+    // Oproznienie bufora przed utworzeniem procesow
+    std::cout.flush();
+
+    // Uruchomienie dostawcow
+    return runSuppliers();
 }
