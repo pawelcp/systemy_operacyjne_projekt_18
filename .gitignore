@@ -1,9 +1,9 @@
-# Build files
-/montownia
+# Pliki wynikowe kompilacji
+/build/
 *.o
 
-# Logs
+# Logi symulacji
 *.log
 
-# Editor settings
+# Ustawienia edytora
 .vscode/

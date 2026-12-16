@@ -1,7 +1,7 @@
 #include <iostream>
 #include <stdexcept>
-#include "config.h"
-#include "processes.h"
+#include "config/config.h"
+#include "processes/processes.h"
 
 int main()
 {

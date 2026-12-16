@@ -4,18 +4,17 @@
 #include <sys/wait.h>
 #include <cstdio>
 #include <cerrno>
+#include <string>
 
 int runSuppliers()
 {
     int started = 0;
     int result = 0;
 
-    // Tworzenie czterech niezaleznych dostawcow
     for (int i = 1; i <= 4; i++)
     {
         pid_t childPid = fork();
 
-        // Blad tworzenia procesu
         if (childPid == -1)
         {
             perror("fork");
@@ -26,18 +25,17 @@ int runSuppliers()
         // Proces dostawcy
         if (childPid == 0)
         {
-            std::cout << "Dostawca P" << i
-                      << " | PID: " << getpid()
-                      << " | PPID: " << getppid()
-                      << std::endl;
+            // Konwersja numeru podzespolu na tekst
+            std::string componentType = std::to_string(i);
 
-            // Symulacja pracy dostawcy
-            sleep(3);
+            // Uruchomienie programu dostawcy
+            execl("./build/supplier", "supplier", componentType.c_str(), nullptr);
 
-            return 0;
+            // Blad uruchomienia programu dostawcy
+            perror("execl");
+            _exit(1);
         }
 
-        // Tylko rodzic zwieksza licznik procesow
         started++;
     }
 
