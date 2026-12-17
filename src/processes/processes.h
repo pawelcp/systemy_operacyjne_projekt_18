@@ -1,3 +1,3 @@
 #pragma once
 
-int runSuppliers();
+int runSuppliers(int shmId);

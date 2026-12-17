@@ -6,7 +6,7 @@
 #include <cerrno>
 #include <string>
 
-int runSuppliers()
+int runSuppliers(int shmId)
 {
     int started = 0;
     int result = 0;
@@ -25,13 +25,14 @@ int runSuppliers()
         // Proces dostawcy
         if (childPid == 0)
         {
-            // Konwersja numeru podzespolu na tekst
+            // Konwersja argumentow na tekst
             std::string componentType = std::to_string(i);
+            std::string sharedMemoryId = std::to_string(shmId);
 
-            // Uruchomienie programu dostawcy
-            execl("./build/supplier", "supplier", componentType.c_str(), nullptr);
+            // Przekazanie typu podzespolu i ID pamieci dzielonej
+            execl("./build/supplier", "supplier",
+                componentType.c_str(), sharedMemoryId.c_str(), nullptr);
 
-            // Blad uruchomienia programu dostawcy
             perror("execl");
             _exit(1);
         }

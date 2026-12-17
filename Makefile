@@ -9,6 +9,9 @@ SUPPLIER = $(BUILD_DIR)/supplier
 SOURCES = src/main.cpp src/config/config.cpp src/processes/processes.cpp
 HEADERS = src/config/config.h src/processes/processes.h
 
+IPC_SOURCES = src/ipc/sharedMemory.cpp
+IPC_HEADERS = src/ipc/sharedMemory.h src/warehouse/warehouse.h
+
 all: $(TARGET) $(SUPPLIER)
 
 # Tworzenie katalogu na pliki wykonywalne
@@ -16,12 +19,12 @@ $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
 # Kompilacja programu glownego
-$(TARGET): $(SOURCES) $(HEADERS) | $(BUILD_DIR)
-	$(CXX) $(CXXFLAGS) $(SOURCES) -o $(TARGET)
+$(TARGET): $(SOURCES) $(HEADERS) $(IPC_SOURCES) $(IPC_HEADERS) | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(SOURCES) $(IPC_SOURCES) -o $(TARGET)
 
 # Kompilacja programu dostawcy
-$(SUPPLIER): src/processes/supplier.cpp src/warehouse/component.h | $(BUILD_DIR)
-	$(CXX) $(CXXFLAGS) src/processes/supplier.cpp -o $(SUPPLIER)
+$(SUPPLIER): src/processes/supplier.cpp src/warehouse/component.h $(IPC_SOURCES) $(IPC_HEADERS) | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) src/processes/supplier.cpp $(IPC_SOURCES) -o $(SUPPLIER)
 
 run: all
 	./$(TARGET)
