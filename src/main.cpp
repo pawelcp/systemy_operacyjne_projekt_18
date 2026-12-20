@@ -3,6 +3,7 @@
 #include "config/config.h"
 #include "processes/processes.h"
 #include "ipc/sharedMemory.h"
+#include "ipc/semaphores.h"
 #include <new>
 
 int main()
@@ -49,10 +50,42 @@ int main()
             << " | Pojemnosc: " << warehouse->capacity
             << std::endl;
 
+    // Utworzenie semafora do synchronizacji dostepu do magazynu
+    int semId = createSemaphore();
+
+    if (semId == -1)
+    {
+        // Sprzatanie wczesniej utworzonych zasobow
+        detachSharedMemory(warehouse);
+        removeSharedMemory(shmId);
+        return 1;
+    }
+
+    std::cout << "Utworzono semafor | ID: " << semId << std::endl;
+
     // Oproznienie bufora przed utworzeniem procesow
     std::cout.flush();
 
-    int result = runSuppliers(shmId);
+    int result = runSuppliers(shmId, semId);
+
+    // Stan magazynu po zakonczeniu dostawcow
+    std::cout << "\n----- STAN MAGAZYNU -----\n";
+
+    for (int i = 0; i < 4; i++)
+    {
+        std::cout << "P" << i + 1 << ": "
+                << warehouse->components[i] << '\n';
+    }
+
+    std::cout << "Zajetosc: " << warehouse->occupiedCapacity
+            << "/" << warehouse->capacity << '\n';
+
+    std::cout << "-------------------------\n";
+
+    if (!removeSemaphore(semId))
+    {
+        result = 1;
+    }
 
     if (!detachSharedMemory(warehouse))
     {

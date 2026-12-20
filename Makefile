@@ -9,8 +9,8 @@ SUPPLIER = $(BUILD_DIR)/supplier
 SOURCES = src/main.cpp src/config/config.cpp src/processes/processes.cpp
 HEADERS = src/config/config.h src/processes/processes.h
 
-IPC_SOURCES = src/ipc/sharedMemory.cpp
-IPC_HEADERS = src/ipc/sharedMemory.h src/warehouse/warehouse.h
+IPC_SOURCES = src/ipc/sharedMemory.cpp src/ipc/semaphores.cpp
+IPC_HEADERS = src/ipc/sharedMemory.h src/ipc/semaphores.h src/warehouse/warehouse.h
 
 all: $(TARGET) $(SUPPLIER)
 

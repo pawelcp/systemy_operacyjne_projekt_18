@@ -4,18 +4,35 @@
 #include <sstream>
 #include "warehouse/component.h"
 #include "ipc/sharedMemory.h"
+#include "ipc/semaphores.h"
+
+// Konwersja i walidacja identyfikatora IPC
+static bool parseIpcId(const std::string& input, int& id)
+{
+    std::istringstream stream(input);
+    char extra;
+
+    if (!(stream >> id) || (stream >> extra) || id < 0)
+    {
+        return false;
+    }
+
+    return true;
+}
 
 int main(int argc, char* argv[])
 {
     // Sprawdzenie liczby argumentow
-    if (argc != 3)
+    if (argc != 4)
     {
-        std::cerr << "Uzycie: ./build/supplier <typ podzespolu> <ID pamieci dzielonej>\n";
+        std::cerr << "Uzycie: ./build/supplier <typ podzespolu> "
+                  << "<ID pamieci dzielonej> <ID semafora>\n";
         return 1;
     }
 
     std::string input = argv[1];
     std::string sharedMemoryId = argv[2];
+    std::string semaphoreId = argv[3];
 
     // Sprawdzenie poprawnosci typu podzespolu
     if (input.length() != 1 || input[0] < '1' || input[0] > '4')
@@ -27,15 +44,21 @@ int main(int argc, char* argv[])
     // Konwersja znaku na typ podzespolu
     ComponentType componentType = static_cast<ComponentType>(input[0] - '0');
 
-    // Konwersja i walidacja ID pamieci dzielonej
-    std::istringstream stream(sharedMemoryId);
-
+    // Walidacja ID pamieci dzielonej
     int shmId;
-    char extra;
 
-    if (!(stream >> shmId) || (stream >> extra) || shmId < 0)
+    if (!parseIpcId(sharedMemoryId, shmId))
     {
         std::cerr << "Blad: Niepoprawne ID pamieci dzielonej\n";
+        return 1;
+    }
+
+    // Walidacja ID semafora
+    int semId;
+
+    if (!parseIpcId(semaphoreId, semId))
+    {
+        std::cerr << "Blad: Niepoprawne ID semafora\n";
         return 1;
     }
 
@@ -47,16 +70,49 @@ int main(int argc, char* argv[])
         return 1;
     }
 
-    // Odczyt danych ze wspolnego magazynu
+    // Informacje o procesie dostawcy
     std::cout << "Dostawca P" << static_cast<int>(componentType)
               << " | PID: " << getpid()
               << " | PPID: " << getppid()
               << " | SHM ID: " << shmId
-              << " | Pojemnosc magazynu: " << warehouse->capacity
+              << " | SEM ID: " << semId
               << std::endl;
 
-    // Tymczasowa symulacja pracy dostawcy
-    sleep(3);
+    // Okreslenie rozmiaru i indeksu podzespolu
+    int componentSize = getComponentSize(componentType);
+    int index = static_cast<int>(componentType) - 1;
+
+    // Zajecie semafora magazynu
+    if (!lockSemaphore(semId))
+    {
+        detachSharedMemory(warehouse);
+        return 1;
+    }
+
+    // Poczatek sekcji krytycznej
+    if (componentSize <= warehouse->capacity - warehouse->occupiedCapacity)
+    {
+        // Aktualizacja stanu magazynu
+        warehouse->components[index]++;
+        warehouse->occupiedCapacity += componentSize;
+
+        std::cout << "Dostawca P" << static_cast<int>(componentType)
+                  << " dostarczyl podzespol | Zajetosc: "
+                  << warehouse->occupiedCapacity << "/"
+                  << warehouse->capacity << std::endl;
+    }
+    else
+    {
+        std::cout << "Brak miejsca na podzespol P"
+                  << static_cast<int>(componentType) << std::endl;
+    }
+
+    // Zwolnienie semafora - koniec sekcji krytycznej
+    if (!unlockSemaphore(semId))
+    {
+        detachSharedMemory(warehouse);
+        return 1;
+    }
 
     // Odlaczenie pamieci dzielonej
     if (!detachSharedMemory(warehouse))

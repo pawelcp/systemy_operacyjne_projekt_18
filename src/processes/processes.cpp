@@ -6,7 +6,7 @@
 #include <cerrno>
 #include <string>
 
-int runSuppliers(int shmId)
+int runSuppliers(int shmId, int semId)
 {
     int started = 0;
     int result = 0;
@@ -28,10 +28,14 @@ int runSuppliers(int shmId)
             // Konwersja argumentow na tekst
             std::string componentType = std::to_string(i);
             std::string sharedMemoryId = std::to_string(shmId);
+            std::string semaphoreId = std::to_string(semId);
 
-            // Przekazanie typu podzespolu i ID pamieci dzielonej
+            // Uruchomienie dostawcy z identyfikatorami IPC
             execl("./build/supplier", "supplier",
-                componentType.c_str(), sharedMemoryId.c_str(), nullptr);
+                componentType.c_str(),
+                sharedMemoryId.c_str(),
+                semaphoreId.c_str(),
+                nullptr);
 
             perror("execl");
             _exit(1);
