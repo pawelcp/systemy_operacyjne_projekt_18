@@ -5,6 +5,7 @@
 #include "warehouse/component.h"
 #include "ipc/sharedMemory.h"
 #include "ipc/semaphores.h"
+#include "warehouse/warehouse.h"
 
 // Konwersja i walidacja identyfikatora IPC
 static bool parseIpcId(const std::string& input, int& id)
@@ -78,47 +79,40 @@ int main(int argc, char* argv[])
               << " | SEM ID: " << semId
               << std::endl;
 
-    // Okreslenie rozmiaru i indeksu podzespolu
-    int componentSize = getComponentSize(componentType);
-    int index = static_cast<int>(componentType) - 1;
 
-    // Zajecie semafora magazynu
-    if (!lockSemaphore(semId))
-    {
-        detachSharedMemory(warehouse);
-        return 1;
-    }
+        // Zajecie semafora magazynu
+        if (!lockSemaphore(semId))
+        {
+            detachSharedMemory(warehouse);
+            return 1;
+        }
 
-    // Poczatek sekcji krytycznej
-    if (componentSize <= warehouse->capacity - warehouse->occupiedCapacity)
-    {
-        // Aktualizacja stanu magazynu
-        warehouse->components[index]++;
-        warehouse->occupiedCapacity += componentSize;
+        // Poczatek sekcji krytycznej
+        if (addComponent(*warehouse, componentType))
+        {
+            std::cout << "Dostawca P" << static_cast<int>(componentType)
+                    << " dostarczyl podzespol | Zajetosc: "
+                    << warehouse->occupiedCapacity << "/"
+                    << warehouse->capacity << std::endl;
+        }
+        else
+        {
+            std::cout << "Odrzucono dostawe podzespolu P"
+                    << static_cast<int>(componentType) << std::endl;
+        }
 
-        std::cout << "Dostawca P" << static_cast<int>(componentType)
-                  << " dostarczyl podzespol | Zajetosc: "
-                  << warehouse->occupiedCapacity << "/"
-                  << warehouse->capacity << std::endl;
-    }
-    else
-    {
-        std::cout << "Brak miejsca na podzespol P"
-                  << static_cast<int>(componentType) << std::endl;
-    }
+        // Zwolnienie semafora - koniec sekcji krytycznej
+        if (!unlockSemaphore(semId))
+        {
+            detachSharedMemory(warehouse);
+            return 1;
+        }
 
-    // Zwolnienie semafora - koniec sekcji krytycznej
-    if (!unlockSemaphore(semId))
-    {
-        detachSharedMemory(warehouse);
-        return 1;
-    }
-
-    // Odlaczenie pamieci dzielonej
-    if (!detachSharedMemory(warehouse))
-    {
-        return 1;
-    }
+        // Odlaczenie pamieci dzielonej
+        if (!detachSharedMemory(warehouse))
+        {
+            return 1;
+        }
 
     return 0;
 }

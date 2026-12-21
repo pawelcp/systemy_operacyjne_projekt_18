@@ -10,7 +10,10 @@ SOURCES = src/main.cpp src/config/config.cpp src/processes/processes.cpp
 HEADERS = src/config/config.h src/processes/processes.h
 
 IPC_SOURCES = src/ipc/sharedMemory.cpp src/ipc/semaphores.cpp
-IPC_HEADERS = src/ipc/sharedMemory.h src/ipc/semaphores.h src/warehouse/warehouse.h
+IPC_HEADERS = src/ipc/sharedMemory.h src/ipc/semaphores.h
+
+WAREHOUSE_SOURCES = src/warehouse/warehouse.cpp
+WAREHOUSE_HEADERS = src/warehouse/warehouse.h src/warehouse/component.h
 
 all: $(TARGET) $(SUPPLIER)
 
@@ -19,12 +22,12 @@ $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
 # Kompilacja programu glownego
-$(TARGET): $(SOURCES) $(HEADERS) $(IPC_SOURCES) $(IPC_HEADERS) | $(BUILD_DIR)
+$(TARGET): $(SOURCES) $(HEADERS) $(IPC_SOURCES) $(IPC_HEADERS) $(WAREHOUSE_HEADERS) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $(SOURCES) $(IPC_SOURCES) -o $(TARGET)
 
 # Kompilacja programu dostawcy
-$(SUPPLIER): src/processes/supplier.cpp src/warehouse/component.h $(IPC_SOURCES) $(IPC_HEADERS) | $(BUILD_DIR)
-	$(CXX) $(CXXFLAGS) src/processes/supplier.cpp $(IPC_SOURCES) -o $(SUPPLIER)
+$(SUPPLIER): src/processes/supplier.cpp $(IPC_SOURCES) $(IPC_HEADERS) $(WAREHOUSE_SOURCES) $(WAREHOUSE_HEADERS) | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) src/processes/supplier.cpp $(IPC_SOURCES) $(WAREHOUSE_SOURCES) -o $(SUPPLIER)
 
 run: all
 	./$(TARGET)
