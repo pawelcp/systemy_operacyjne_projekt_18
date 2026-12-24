@@ -13,7 +13,7 @@ IPC_SOURCES = src/ipc/sharedMemory.cpp src/ipc/semaphores.cpp
 IPC_HEADERS = src/ipc/sharedMemory.h src/ipc/semaphores.h
 
 WAREHOUSE_SOURCES = src/warehouse/warehouse.cpp
-WAREHOUSE_HEADERS = src/warehouse/warehouse.h src/warehouse/component.h
+WAREHOUSE_HEADERS = src/warehouse/warehouse.h src/warehouse/component.h src/warehouse/station.h
 
 all: $(TARGET) $(SUPPLIER)
 

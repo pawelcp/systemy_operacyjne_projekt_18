@@ -1,14 +1,23 @@
 #pragma once
-#include "component.h"
 
-// Stan magazynu przechowywany w pamieci dzielonej
+#include "component.h"
+#include "station.h"
+
 struct Warehouse
 {
-    int capacity;          // Maksymalna pojemnosc magazynu
-    int occupiedCapacity;  // Aktualnie zajete miejsce
-    int components[4];     // Liczba podzespolow P1, P2, P3, P4
+    int capacity;
+    int occupiedCapacity;
+    int components[4];
 };
 
+// Sprawdzenie mozliwosci przyjecia podzespolu
 bool canAddComponent(const Warehouse& warehouse, ComponentType type);
 
+// Dodanie podzespolu do magazynu
 bool addComponent(Warehouse& warehouse, ComponentType type);
+
+// Sprawdzenie dostepnosci kompletu podzespolow
+bool canTakeComponents(const Warehouse& warehouse, StationType station);
+
+// Pobranie kompletu podzespolow do produkcji
+bool takeComponents(Warehouse& warehouse, StationType station);

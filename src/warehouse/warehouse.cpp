@@ -77,3 +77,56 @@ bool addComponent(Warehouse& warehouse, ComponentType type)
 
     return true;
 }
+
+bool canTakeComponents(const Warehouse& warehouse, StationType station)
+{
+    switch (station)
+    {
+        case StationType::S1:
+            return getMissingSpace(
+                warehouse,
+                ComponentType::P1,
+                ComponentType::P2,
+                ComponentType::P3
+            ) == 0;
+
+        case StationType::S2:
+            return getMissingSpace(
+                warehouse,
+                ComponentType::P2,
+                ComponentType::P3,
+                ComponentType::P4
+            ) == 0;
+    }
+
+    return false;
+}
+
+bool takeComponents(Warehouse& warehouse, StationType station)
+{
+    if (!canTakeComponents(warehouse, station))
+    {
+        return false;
+    }
+
+    // Podzespoly wspolne dla obu stanowisk
+    warehouse.components[1]--; // P2
+    warehouse.components[2]--; // P3
+
+    warehouse.occupiedCapacity -= getComponentSize(ComponentType::P2);
+    warehouse.occupiedCapacity -= getComponentSize(ComponentType::P3);
+
+    // Pobranie podzespolu charakterystycznego dla stanowiska
+    if (station == StationType::S1)
+    {
+        warehouse.components[0]--; // P1
+        warehouse.occupiedCapacity -= getComponentSize(ComponentType::P1);
+    }
+    else
+    {
+        warehouse.components[3]--; // P4
+        warehouse.occupiedCapacity -= getComponentSize(ComponentType::P4);
+    }
+
+    return true;
+}

@@ -6,6 +6,7 @@
 #include "ipc/sharedMemory.h"
 #include "ipc/semaphores.h"
 #include "warehouse/warehouse.h"
+#include <random>
 
 // Konwersja i walidacja identyfikatora IPC
 static bool parseIpcId(const std::string& input, int& id)
@@ -80,6 +81,19 @@ int main(int argc, char* argv[])
               << std::endl;
 
 
+    // Zajecie semafora magazynu
+    // Generator losowych odstepow miedzy dostawami
+    std::mt19937 generator(getpid());
+    std::uniform_int_distribution<int> deliveryTime(1, 3);
+
+    // Tymczasowa liczba prob dostawy
+    const int deliveryAttempts = 5;
+
+    for (int i = 0; i < deliveryAttempts; i++)
+    {
+        // Symulacja czasu dostawy
+        sleep(deliveryTime(generator));
+
         // Zajecie semafora magazynu
         if (!lockSemaphore(semId))
         {
@@ -91,28 +105,29 @@ int main(int argc, char* argv[])
         if (addComponent(*warehouse, componentType))
         {
             std::cout << "Dostawca P" << static_cast<int>(componentType)
-                    << " dostarczyl podzespol | Zajetosc: "
-                    << warehouse->occupiedCapacity << "/"
-                    << warehouse->capacity << std::endl;
+                      << " dostarczyl podzespol | Zajetosc: "
+                      << warehouse->occupiedCapacity << "/"
+                      << warehouse->capacity << std::endl;
         }
         else
         {
             std::cout << "Odrzucono dostawe podzespolu P"
-                    << static_cast<int>(componentType) << std::endl;
+                      << static_cast<int>(componentType) << std::endl;
         }
 
-        // Zwolnienie semafora - koniec sekcji krytycznej
+        // Zwolnienie semafora magazynu
         if (!unlockSemaphore(semId))
         {
             detachSharedMemory(warehouse);
             return 1;
         }
+    }
 
-        // Odlaczenie pamieci dzielonej
-        if (!detachSharedMemory(warehouse))
-        {
-            return 1;
-        }
+    // Odlaczenie pamieci dzielonej
+    if (!detachSharedMemory(warehouse))
+    {
+        return 1;
+    }
 
     return 0;
 }
