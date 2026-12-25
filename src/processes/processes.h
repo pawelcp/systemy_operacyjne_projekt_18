@@ -1,3 +1,3 @@
 #pragma once
 
-int runSuppliers(int shmId, int semId);
+int runProcesses(int shmId, int semId);

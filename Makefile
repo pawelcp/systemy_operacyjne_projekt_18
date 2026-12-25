@@ -5,6 +5,7 @@ BUILD_DIR = build
 
 TARGET = $(BUILD_DIR)/montownia
 SUPPLIER = $(BUILD_DIR)/supplier
+STATION = $(BUILD_DIR)/station
 
 SOURCES = src/main.cpp src/config/config.cpp src/processes/processes.cpp
 HEADERS = src/config/config.h src/processes/processes.h
@@ -15,7 +16,7 @@ IPC_HEADERS = src/ipc/sharedMemory.h src/ipc/semaphores.h
 WAREHOUSE_SOURCES = src/warehouse/warehouse.cpp
 WAREHOUSE_HEADERS = src/warehouse/warehouse.h src/warehouse/component.h src/warehouse/station.h
 
-all: $(TARGET) $(SUPPLIER)
+all: $(TARGET) $(SUPPLIER) $(STATION)
 
 # Tworzenie katalogu na pliki wykonywalne
 $(BUILD_DIR):
@@ -29,10 +30,14 @@ $(TARGET): $(SOURCES) $(HEADERS) $(IPC_SOURCES) $(IPC_HEADERS) $(WAREHOUSE_HEADE
 $(SUPPLIER): src/processes/supplier.cpp $(IPC_SOURCES) $(IPC_HEADERS) $(WAREHOUSE_SOURCES) $(WAREHOUSE_HEADERS) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) src/processes/supplier.cpp $(IPC_SOURCES) $(WAREHOUSE_SOURCES) -o $(SUPPLIER)
 
+# Kompilacja programu stanowiska produkcyjnego
+$(STATION): src/processes/station.cpp $(IPC_SOURCES) $(IPC_HEADERS) $(WAREHOUSE_SOURCES) $(WAREHOUSE_HEADERS) | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) src/processes/station.cpp $(IPC_SOURCES) $(WAREHOUSE_SOURCES) -o $(STATION)
+
 run: all
 	./$(TARGET)
 
 clean:
-	rm -f $(TARGET) $(SUPPLIER)
+	rm -f $(TARGET) $(SUPPLIER) $(STATION)
 
 .PHONY: all run clean
