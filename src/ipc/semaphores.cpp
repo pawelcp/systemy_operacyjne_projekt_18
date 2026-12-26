@@ -13,7 +13,8 @@ union semun
 
 int createSemaphore()
 {
-    int semId = semget(IPC_PRIVATE, 1, 0600);
+    // Utworzenie zbioru semaforow
+    int semId = semget(IPC_PRIVATE, SEMAPHORE_COUNT, 0600);
 
     if (semId == -1)
     {
@@ -21,14 +22,17 @@ int createSemaphore()
         return -1;
     }
 
+    // Poczatkowe wartosci semaforow
+    unsigned short values[SEMAPHORE_COUNT] = {1, 0, 0};
+
     union semun argument{};
-    argument.val = 1;
+    argument.array = values;
 
-    if (semctl(semId, 0, SETVAL, argument) == -1)
+    // Inicjalizacja wszystkich semaforow w zbiorze
+    if (semctl(semId, 0, SETALL, argument) == -1)
     {
-        perror("semctl SETVAL");
+        perror("semctl SETALL");
 
-        // Usuniecie zbioru po nieudanej inicjalizacji
         removeSemaphore(semId);
         return -1;
     }
@@ -38,7 +42,7 @@ int createSemaphore()
 
 bool removeSemaphore(int semId)
 {
-    // Usuniecie zbioru semaforow
+    // Usuniecie calego zbioru semaforow
     if (semctl(semId, 0, IPC_RMID) == -1)
     {
         perror("semctl IPC_RMID");
@@ -48,14 +52,14 @@ bool removeSemaphore(int semId)
     return true;
 }
 
-// Wykonanie operacji na semaforze
-static bool changeSemaphore(int semId, short value)
+// Wykonanie operacji na wybranym semaforze
+static bool changeSemaphore(int semId, SemaphoreIndex index, short value)
 {
     struct sembuf operation{};
 
-    operation.sem_num = 0; // Pierwszy semafor w zbiorze
+    operation.sem_num = index;
     operation.sem_op = value;
-    operation.sem_flg = 0; // Brak dodatkowych flag
+    operation.sem_flg = 0;
 
     while (semop(semId, &operation, 1) == -1)
     {
@@ -72,12 +76,26 @@ static bool changeSemaphore(int semId, short value)
     return true;
 }
 
+// Zajecie semafora magazynu
 bool lockSemaphore(int semId)
 {
-    return changeSemaphore(semId, -1);
+    return changeSemaphore(semId, WAREHOUSE_MUTEX, -1);
 }
 
+// Zwolnienie semafora magazynu
 bool unlockSemaphore(int semId)
 {
-    return changeSemaphore(semId, 1);
+    return changeSemaphore(semId, WAREHOUSE_MUTEX, 1);
+}
+
+// Oczekiwanie na powiadomienie
+bool waitForStation(int semId, SemaphoreIndex station)
+{
+    return changeSemaphore(semId, station, -1);
+}
+
+// Powiadomienie stanowiska
+bool notifyStation(int semId, SemaphoreIndex station)
+{
+    return changeSemaphore(semId, station, 1);
 }

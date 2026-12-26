@@ -66,7 +66,7 @@ int main()
     // Oproznienie bufora przed utworzeniem procesow
     std::cout.flush();
 
-    int result = runProcesses(shmId, semId);
+    int result = runProcesses(shmId, semId, *warehouse);
 
     // Stan magazynu po zakonczeniu dostawcow
     std::cout << "\n----- STAN MAGAZYNU -----\n";

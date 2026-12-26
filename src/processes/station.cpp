@@ -67,56 +67,92 @@ int main(int argc, char* argv[])
               << std::endl;
 
     // Tymczasowa liczba prob produkcji
-    const int productionAttempts = 8;
-    int produced = 0;
+        int produced = 0;
 
-    for (int i = 0; i < productionAttempts; i++)
-    {
-        // Tymczasowy odstep miedzy probami produkcji
-        sleep(2);
-
-        // Zajecie semafora magazynu
-        if (!lockSemaphore(semId))
+        // Praca stanowiska produkcyjnego
+        while (true)
         {
-            detachSharedMemory(warehouse);
-            return 1;
-        }
+            // Zajecie semafora magazynu
+            if (!lockSemaphore(semId))
+            {
+                detachSharedMemory(warehouse);
+                return 1;
+            }
 
-        // Proba pobrania kompletu podzespolow
-        if (takeComponents(*warehouse, stationType))
-        {
-            produced++;
+            // Proba pobrania kompletu podzespolow
+            if (takeComponents(*warehouse, stationType))
+            {
+                produced++;
+
+                std::cout << "Stanowisko S" << static_cast<int>(stationType)
+                        << " pobralo podzespoly | Zajetosc: "
+                        << warehouse->occupiedCapacity << "/"
+                        << warehouse->capacity << std::endl;
+
+                // Zwolnienie magazynu po pobraniu podzespolow
+                if (!unlockSemaphore(semId))
+                {
+                    detachSharedMemory(warehouse);
+                    return 1;
+                }
+
+                continue;
+            }
+
+            // Brak kompletu i zakonczenie wszystkich dostaw
+            if (warehouse->deliveriesFinished)
+            {
+                if (!unlockSemaphore(semId))
+                {
+                    detachSharedMemory(warehouse);
+                    return 1;
+                }
+
+                break;
+            }
+
+            // Zgloszenie oczekiwania na podzespoly
+            SemaphoreIndex stationSemaphore;
+
+            if (stationType == StationType::S1)
+            {
+                warehouse->waitingS1 = true;
+                stationSemaphore = STATION_S1;
+            }
+            else
+            {
+                warehouse->waitingS2 = true;
+                stationSemaphore = STATION_S2;
+            }
 
             std::cout << "Stanowisko S" << static_cast<int>(stationType)
-                      << " pobralo podzespoly | Zajetosc: "
-                      << warehouse->occupiedCapacity << "/"
-                      << warehouse->capacity << std::endl;
-        }
-        else
-        {
-            std::cout << "Stanowisko S" << static_cast<int>(stationType)
-                      << " | Brak kompletu podzespolow"
-                      << std::endl;
+                    << " oczekuje na podzespoly" << std::endl;
+
+            // Zwolnienie magazynu przed uspieniem procesu
+            if (!unlockSemaphore(semId))
+            {
+                detachSharedMemory(warehouse);
+                return 1;
+            }
+
+            // Blokujace oczekiwanie na powiadomienie
+            if (!waitForStation(semId, stationSemaphore))
+            {
+                detachSharedMemory(warehouse);
+                return 1;
+            }
         }
 
-        // Zwolnienie semafora magazynu
-        if (!unlockSemaphore(semId))
+        // Podsumowanie pracy stanowiska
+        std::cout << "Stanowisko S" << static_cast<int>(stationType)
+                << " | Wyprodukowano: " << produced
+                << std::endl;
+
+        // Odlaczenie pamieci dzielonej
+        if (!detachSharedMemory(warehouse))
         {
-            detachSharedMemory(warehouse);
             return 1;
         }
-    }
-
-    // Podsumowanie pracy stanowiska
-    std::cout << "Stanowisko S" << static_cast<int>(stationType)
-              << " | Wyprodukowano: " << produced
-              << std::endl;
-
-    // Odlaczenie pamieci dzielonej
-    if (!detachSharedMemory(warehouse))
-    {
-        return 1;
-    }
 
     return 0;
 }

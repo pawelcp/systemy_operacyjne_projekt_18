@@ -102,17 +102,46 @@ int main(int argc, char* argv[])
         }
 
         // Poczatek sekcji krytycznej
+        // Proba dostarczenia podzespolu
         if (addComponent(*warehouse, componentType))
         {
             std::cout << "Dostawca P" << static_cast<int>(componentType)
-                      << " dostarczyl podzespol | Zajetosc: "
-                      << warehouse->occupiedCapacity << "/"
-                      << warehouse->capacity << std::endl;
+                    << " dostarczyl podzespol | Zajetosc: "
+                    << warehouse->occupiedCapacity << "/"
+                    << warehouse->capacity << std::endl;
+
+            // Powiadomienie stanowiska S1
+            if (warehouse->waitingS1 &&
+                canTakeComponents(*warehouse, StationType::S1))
+            {
+                if (!notifyStation(semId, STATION_S1))
+                {
+                    unlockSemaphore(semId);
+                    detachSharedMemory(warehouse);
+                    return 1;
+                }
+
+                warehouse->waitingS1 = false;
+            }
+
+            // Powiadomienie stanowiska S2
+            if (warehouse->waitingS2 &&
+                canTakeComponents(*warehouse, StationType::S2))
+            {
+                if (!notifyStation(semId, STATION_S2))
+                {
+                    unlockSemaphore(semId);
+                    detachSharedMemory(warehouse);
+                    return 1;
+                }
+
+                warehouse->waitingS2 = false;
+            }
         }
         else
         {
             std::cout << "Odrzucono dostawe podzespolu P"
-                      << static_cast<int>(componentType) << std::endl;
+                    << static_cast<int>(componentType) << std::endl;
         }
 
         // Zwolnienie semafora magazynu

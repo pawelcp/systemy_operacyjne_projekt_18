@@ -8,6 +8,11 @@ struct Warehouse
     int capacity;
     int occupiedCapacity;
     int components[4];
+
+    bool waitingS1;
+    bool waitingS2;
+
+    bool deliveriesFinished;
 };
 
 // Sprawdzenie mozliwosci przyjecia podzespolu
