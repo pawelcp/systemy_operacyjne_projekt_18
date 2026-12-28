@@ -5,6 +5,7 @@
 #include "ipc/sharedMemory.h"
 #include "ipc/semaphores.h"
 #include <new>
+#include "conveyor/conveyor.h"
 
 int main()
 {
@@ -63,6 +64,46 @@ int main()
 
     std::cout << "Utworzono semafor | ID: " << semId << std::endl;
 
+    // Utworzenie pamieci dzielonej tasmy
+    int conveyorShmId = createConveyorMemory(config.conveyorCapacity);
+
+    if (conveyorShmId == -1)
+    {
+        removeSemaphore(semId);
+        detachSharedMemory(warehouse);
+        removeSharedMemory(shmId);
+        return 1;
+    }
+
+    // Podlaczenie tasmy do procesu glownego
+    Conveyor* conveyor = attachConveyorMemory(conveyorShmId);
+
+    if (conveyor == nullptr)
+    {
+        removeSharedMemory(conveyorShmId);
+        removeSemaphore(semId);
+        detachSharedMemory(warehouse);
+        removeSharedMemory(shmId);
+        return 1;
+    }
+
+    // Inicjalizacja struktury tasmy
+    new (conveyor) Conveyor{};
+
+    conveyor->capacity = config.conveyorCapacity;
+    conveyor->maxWeight = config.conveyorMaxWeight;
+
+    // Uzyskanie adresu tablicy produktow
+    ProductType* products = getConveyorProducts(conveyor);
+
+    // Inicjalizacja tablicy produktow w pamieci dzielonej
+    new (products) ProductType[conveyor->capacity]{};
+
+    std::cout << "Utworzono tasme | ID: " << conveyorShmId
+              << " | Pojemnosc: " << conveyor->capacity
+              << " | Udzwig: " << conveyor->maxWeight
+              << std::endl;
+
     // Oproznienie bufora przed utworzeniem procesow
     std::cout.flush();
 
@@ -82,7 +123,32 @@ int main()
 
     std::cout << "-------------------------\n";
 
+    // Stan tasmy po zakonczeniu procesow
+    std::cout << "\n----- STAN TASMY -----\n";
+
+    std::cout << "Liczba produktow: "
+              << conveyor->count << "/"
+              << conveyor->capacity << '\n';
+
+    std::cout << "Aktualna masa: "
+              << conveyor->currentWeight << "/"
+              << conveyor->maxWeight << '\n';
+
+    std::cout << "----------------------\n";
+
     if (!removeSemaphore(semId))
+    {
+        result = 1;
+    }
+
+    // Odlaczenie pamieci dzielonej tasmy
+    if (!detachSharedMemory(conveyor))
+    {
+        result = 1;
+    }
+
+    // Usuniecie segmentu pamieci tasmy
+    if (!removeSharedMemory(conveyorShmId))
     {
         result = 1;
     }
