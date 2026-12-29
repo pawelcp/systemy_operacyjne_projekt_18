@@ -6,6 +6,7 @@ BUILD_DIR = build
 TARGET = $(BUILD_DIR)/montownia
 SUPPLIER = $(BUILD_DIR)/supplier
 STATION = $(BUILD_DIR)/station
+RECEIVER = $(BUILD_DIR)/receiver
 
 SOURCES = src/main.cpp src/config/config.cpp src/processes/processes.cpp
 HEADERS = src/config/config.h src/processes/processes.h
@@ -19,28 +20,34 @@ WAREHOUSE_HEADERS = src/warehouse/warehouse.h src/warehouse/component.h src/ware
 CONVEYOR_SOURCES = src/conveyor/conveyor.cpp
 CONVEYOR_HEADERS = src/conveyor/conveyor.h src/conveyor/product.h
 
-all: $(TARGET) $(SUPPLIER) $(STATION)
+COMMON_HEADERS = $(IPC_HEADERS) $(WAREHOUSE_HEADERS) $(CONVEYOR_HEADERS)
+
+all: $(TARGET) $(SUPPLIER) $(STATION) $(RECEIVER)
 
 # Tworzenie katalogu na pliki wykonywalne
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
 # Kompilacja programu glownego
-$(TARGET): $(SOURCES) $(HEADERS) $(IPC_SOURCES) $(IPC_HEADERS) $(WAREHOUSE_HEADERS) $(CONVEYOR_SOURCES) $(CONVEYOR_HEADERS) | $(BUILD_DIR)
-	$(CXX) $(CXXFLAGS) $(SOURCES) $(IPC_SOURCES) $(CONVEYOR_SOURCES) -o $(TARGET)
+$(TARGET): $(SOURCES) $(HEADERS) $(IPC_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(SOURCES) $(IPC_SOURCES) -o $@
 
-# Kompilacja programu dostawcy
-$(SUPPLIER): src/processes/supplier.cpp $(IPC_SOURCES) $(IPC_HEADERS) $(WAREHOUSE_SOURCES) $(WAREHOUSE_HEADERS) $(CONVEYOR_HEADERS) | $(BUILD_DIR)
-	$(CXX) $(CXXFLAGS) src/processes/supplier.cpp $(IPC_SOURCES) $(WAREHOUSE_SOURCES) -o $(SUPPLIER)
+# Kompilacja dostawcy
+$(SUPPLIER): src/processes/supplier.cpp $(IPC_SOURCES) $(WAREHOUSE_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) src/processes/supplier.cpp $(IPC_SOURCES) $(WAREHOUSE_SOURCES) -o $@
 
-# Kompilacja programu stanowiska produkcyjnego
-$(STATION): src/processes/station.cpp $(IPC_SOURCES) $(IPC_HEADERS) $(WAREHOUSE_SOURCES) $(WAREHOUSE_HEADERS) $(CONVEYOR_SOURCES) $(CONVEYOR_HEADERS) | $(BUILD_DIR)
-	$(CXX) $(CXXFLAGS) src/processes/station.cpp $(IPC_SOURCES) $(WAREHOUSE_SOURCES) $(CONVEYOR_SOURCES) -o $(STATION)
+# Kompilacja stanowiska produkcyjnego
+$(STATION): src/processes/station.cpp $(IPC_SOURCES) $(WAREHOUSE_SOURCES) $(CONVEYOR_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) src/processes/station.cpp $(IPC_SOURCES) $(WAREHOUSE_SOURCES) $(CONVEYOR_SOURCES) -o $@
+
+# Kompilacja odbiorcy
+$(RECEIVER): src/processes/receiver.cpp $(IPC_SOURCES) $(CONVEYOR_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) src/processes/receiver.cpp $(IPC_SOURCES) $(CONVEYOR_SOURCES) -o $@
 
 run: all
 	./$(TARGET)
 
 clean:
-	rm -f $(TARGET) $(SUPPLIER) $(STATION)
+	rm -f $(TARGET) $(SUPPLIER) $(STATION) $(RECEIVER)
 
 .PHONY: all run clean

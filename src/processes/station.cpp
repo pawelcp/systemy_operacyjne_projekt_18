@@ -1,3 +1,4 @@
+#include "conveyor/conveyor.h"
 #include <iostream>
 #include <unistd.h>
 #include <string>
@@ -20,139 +21,151 @@ static bool parseIpcId(const std::string& input, int& id)
     return true;
 }
 
+
+// Stanowisko zachowuje jeden produkt do czasu odlozenia go na tasme.
+static bool putOnConveyor(Conveyor& conveyor, int semId, ProductType type)
+{
+    ProductType* products = getConveyorProducts(&conveyor);
+    SemaphoreIndex event = (type == ProductType::S1) ? SPACE_S1 : SPACE_S2;
+
+    while (true)
+    {
+        if (!lockConveyor(semId))
+            return false;
+
+        // Po wybudzeniu sprawdzamy ponownie oba limity.
+        if (addProduct(conveyor, products, type))
+        {
+            std::cout << "Odlozono S" << static_cast<int>(type)
+                      << " | Na tasmie: " << conveyor.count << "/" << conveyor.capacity
+                      << " | Masa: " << conveyor.currentWeight << "/" << conveyor.maxWeight
+                      << std::endl;
+
+            bool ok = notifyIfWaiting(semId, PRODUCT_READY, conveyor.receiverWaiting);
+            if (!unlockConveyor(semId))
+                return false;
+            return ok;
+        }
+
+        // Zgloszenie oczekiwania musi nastapic przed zwolnieniem blokady.
+        if (type == ProductType::S1)
+            conveyor.waitingS1 = true;
+        else
+            conveyor.waitingS2 = true;
+
+        std::cout << "S" << static_cast<int>(type)
+                  << " czeka na miejsce na tasmie" << std::endl;
+
+        if (!unlockConveyor(semId))
+            return false;
+        if (!waitForEvent(semId, event))
+            return false;
+    }
+}
+
+static bool runStation(StationType station, Warehouse& warehouse,
+                       Conveyor& conveyor, int semId)
+{
+    bool isS1 = station == StationType::S1;
+    ProductType product = isS1 ? ProductType::S1 : ProductType::S2;
+    SemaphoreIndex event = isS1 ? STATION_S1 : STATION_S2;
+    int produced = 0;
+
+    while (true)
+    {
+        if (!lockSemaphore(semId))
+            return false;
+
+        if (takeComponents(warehouse, station))
+        {
+            std::cout << "Stanowisko S" << static_cast<int>(station)
+                      << " pobralo podzespoly | Zajetosc: "
+                      << warehouse.occupiedCapacity << "/" << warehouse.capacity
+                      << std::endl;
+
+            // Zwalniamy magazyn przed proba zajecia tasmy.
+            if (!unlockSemaphore(semId))
+                return false;
+
+            if (!putOnConveyor(conveyor, semId, product))
+                return false;
+
+            produced++;
+            continue;
+        }
+
+        if (warehouse.deliveriesFinished)
+        {
+            if (!unlockSemaphore(semId))
+                return false;
+            break;
+        }
+
+        if (isS1)
+            warehouse.waitingS1 = true;
+        else
+            warehouse.waitingS2 = true;
+
+        std::cout << "Stanowisko S" << static_cast<int>(station)
+                  << " oczekuje na podzespoly" << std::endl;
+
+        if (!unlockSemaphore(semId))
+            return false;
+        if (!waitForStation(semId, event))
+            return false;
+    }
+
+    std::cout << "Stanowisko S" << static_cast<int>(station)
+              << " | Wyprodukowano: " << produced << std::endl;
+    return true;
+}
+
 int main(int argc, char* argv[])
 {
-    // Sprawdzenie liczby argumentow
-    if (argc != 4)
+    if (argc != 5)
     {
-        std::cerr << "Uzycie: ./build/station <typ stanowiska> "
-                  << "<ID pamieci dzielonej> <ID semafora>\n";
+        std::cerr << "Uzycie: ./build/station <typ> <ID magazynu> "
+                  << "<ID semaforow> <ID tasmy>\n";
         return 1;
     }
 
     std::string input = argv[1];
-
-    // Sprawdzenie typu stanowiska
     if (input.length() != 1 || input[0] < '1' || input[0] > '2')
     {
         std::cerr << "Blad: Niepoprawny typ stanowiska (1-2)\n";
         return 1;
     }
 
-    StationType stationType = static_cast<StationType>(input[0] - '0');
-
-    int shmId;
-    int semId;
-
-    // Walidacja identyfikatorow IPC
-    if (!parseIpcId(argv[2], shmId) || !parseIpcId(argv[3], semId))
+    StationType station = static_cast<StationType>(input[0] - '0');
+    int shmId, semId, conveyorShmId;
+    if (!parseIpcId(argv[2], shmId) || !parseIpcId(argv[3], semId)
+        || !parseIpcId(argv[4], conveyorShmId))
     {
         std::cerr << "Blad: Niepoprawny identyfikator IPC\n";
         return 1;
     }
 
     Warehouse* warehouse = attachSharedMemory(shmId);
+    if (!warehouse)
+        return 1;
 
-    if (warehouse == nullptr)
+    Conveyor* conveyor = attachConveyorMemory(conveyorShmId);
+    if (!conveyor)
     {
+        detachSharedMemory(warehouse);
         return 1;
     }
 
-    // Informacje o procesie stanowiska
-    std::cout << "Stanowisko S" << static_cast<int>(stationType)
-              << " | PID: " << getpid()
-              << " | PPID: " << getppid()
-              << " | SHM ID: " << shmId
-              << " | SEM ID: " << semId
+    std::cout << "Stanowisko S" << input << " | PID: " << getpid()
+              << " | PPID: " << getppid() << " | SHM ID: " << shmId
+              << " | SEM ID: " << semId << " | Tasma ID: " << conveyorShmId
               << std::endl;
 
-    // Tymczasowa liczba prob produkcji
-        int produced = 0;
+    bool ok = runStation(station, *warehouse, *conveyor, semId);
+    if (!detachSharedMemory(conveyor))
+        ok = false;
+    if (!detachSharedMemory(warehouse))
+        ok = false;
 
-        // Praca stanowiska produkcyjnego
-        while (true)
-        {
-            // Zajecie semafora magazynu
-            if (!lockSemaphore(semId))
-            {
-                detachSharedMemory(warehouse);
-                return 1;
-            }
-
-            // Proba pobrania kompletu podzespolow
-            if (takeComponents(*warehouse, stationType))
-            {
-                produced++;
-
-                std::cout << "Stanowisko S" << static_cast<int>(stationType)
-                        << " pobralo podzespoly | Zajetosc: "
-                        << warehouse->occupiedCapacity << "/"
-                        << warehouse->capacity << std::endl;
-
-                // Zwolnienie magazynu po pobraniu podzespolow
-                if (!unlockSemaphore(semId))
-                {
-                    detachSharedMemory(warehouse);
-                    return 1;
-                }
-
-                continue;
-            }
-
-            // Brak kompletu i zakonczenie wszystkich dostaw
-            if (warehouse->deliveriesFinished)
-            {
-                if (!unlockSemaphore(semId))
-                {
-                    detachSharedMemory(warehouse);
-                    return 1;
-                }
-
-                break;
-            }
-
-            // Zgloszenie oczekiwania na podzespoly
-            SemaphoreIndex stationSemaphore;
-
-            if (stationType == StationType::S1)
-            {
-                warehouse->waitingS1 = true;
-                stationSemaphore = STATION_S1;
-            }
-            else
-            {
-                warehouse->waitingS2 = true;
-                stationSemaphore = STATION_S2;
-            }
-
-            std::cout << "Stanowisko S" << static_cast<int>(stationType)
-                    << " oczekuje na podzespoly" << std::endl;
-
-            // Zwolnienie magazynu przed uspieniem procesu
-            if (!unlockSemaphore(semId))
-            {
-                detachSharedMemory(warehouse);
-                return 1;
-            }
-
-            // Blokujace oczekiwanie na powiadomienie
-            if (!waitForStation(semId, stationSemaphore))
-            {
-                detachSharedMemory(warehouse);
-                return 1;
-            }
-        }
-
-        // Podsumowanie pracy stanowiska
-        std::cout << "Stanowisko S" << static_cast<int>(stationType)
-                << " | Wyprodukowano: " << produced
-                << std::endl;
-
-        // Odlaczenie pamieci dzielonej
-        if (!detachSharedMemory(warehouse))
-        {
-            return 1;
-        }
-
-    return 0;
+    return ok ? 0 : 1;
 }

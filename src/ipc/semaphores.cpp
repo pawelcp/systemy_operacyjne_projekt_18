@@ -23,7 +23,7 @@ int createSemaphore()
     }
 
     // Poczatkowe wartosci semaforow
-    unsigned short values[SEMAPHORE_COUNT] = {1, 0, 0};
+    unsigned short values[SEMAPHORE_COUNT] = {1, 0, 0, 1, 0, 0, 0};
 
     union semun argument{};
     argument.array = values;
@@ -98,4 +98,32 @@ bool waitForStation(int semId, SemaphoreIndex station)
 bool notifyStation(int semId, SemaphoreIndex station)
 {
     return changeSemaphore(semId, station, 1);
+}
+
+bool lockConveyor(int semId)
+{
+    return changeSemaphore(semId, CONVEYOR_MUTEX, -1);
+}
+
+bool unlockConveyor(int semId)
+{
+    return changeSemaphore(semId, CONVEYOR_MUTEX, 1);
+}
+
+bool waitForEvent(int semId, SemaphoreIndex event)
+{
+    return changeSemaphore(semId, event, -1);
+}
+
+// Wywolujemy pod blokada tasmy. Jedno zgloszenie = jedno powiadomienie.
+bool notifyIfWaiting(int semId, SemaphoreIndex event, bool& waiting)
+{
+    if (!waiting)
+        return true;
+
+    if (!changeSemaphore(semId, event, 1))
+        return false;
+
+    waiting = false;
+    return true;
 }

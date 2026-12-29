@@ -10,7 +10,8 @@
 
 // Uruchomienie procesu potomnego
 static pid_t startProcess(const char* path, const char* name,
-                          int type, int shmId, int semId)
+                          int type, int shmId, int semId,
+                          int conveyorShmId = -1)
 {
     pid_t childPid = fork();
 
@@ -27,40 +28,29 @@ static pid_t startProcess(const char* path, const char* name,
         std::string sharedMemoryId = std::to_string(shmId);
         std::string semaphoreId = std::to_string(semId);
 
-        execl(path, name,
-              processType.c_str(),
-              sharedMemoryId.c_str(),
-              semaphoreId.c_str(),
-              nullptr);
+        // Odbiorca potrzebuje tylko ID tasmy i semaforow.
+        if (type == 0)
+        {
+            execl(path, name, sharedMemoryId.c_str(), semaphoreId.c_str(), nullptr);
+        }
+        else if (conveyorShmId == -1)
+        {
+            execl(path, name, processType.c_str(), sharedMemoryId.c_str(),
+                  semaphoreId.c_str(), nullptr);
+        }
+        else
+        {
+            std::string conveyorId = std::to_string(conveyorShmId);
+            execl(path, name, processType.c_str(), sharedMemoryId.c_str(),
+                  semaphoreId.c_str(), conveyorId.c_str(), nullptr);
+        }
 
-        perror("execl");
+        perror(path);
         _exit(1);
     }
 
     // Zwrocenie PID procesu potomnego
     return childPid;
-}
-
-// Oczekiwanie na zakonczenie konkretnego procesu
-static bool waitForProcess(pid_t pid)
-{
-    int status;
-
-    while (waitpid(pid, &status, 0) == -1)
-    {
-        if (errno == EINTR)
-        {
-            continue;
-        }
-
-        perror("waitpid");
-        return false;
-    }
-
-    std::cout << "Rodzic odebral status procesu PID: "
-              << pid << std::endl;
-
-    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
 // Zakonczenie dostaw i obudzenie oczekujacych stanowisk
@@ -109,82 +99,125 @@ static bool finishDeliveries(Warehouse& warehouse, int semId)
     return success;
 }
 
-int runProcesses(int shmId, int semId, Warehouse& warehouse)
+// Po zakonczeniu obu stanowisk odbiorca musi jeszcze oproznic tasme.
+static bool finishProduction(Conveyor& conveyor, int semId)
 {
-    pid_t suppliers[4]{};
-    pid_t stations[2]{};
+    if (!lockConveyor(semId))
+        return false;
 
-    int supplierCount = 0;
-    int stationCount = 0;
-    int result = 0;
+    conveyor.productionFinished = true;
+    bool ok = notifyIfWaiting(semId, PRODUCT_READY, conveyor.receiverWaiting);
+    if (!unlockConveyor(semId))
+        return false;
 
-    // Uruchomienie dostawcow
-    for (int i = 0; i < 4; i++)
+    return ok;
+}
+
+// Zatrzymanie pozostalych dzieci po bledzie, np. braku programu receiver.
+static void stopChildren(pid_t children[], int count)
+{
+    for (int i = 0; i < count; i++)
     {
-        pid_t pid = startProcess("./build/supplier", "supplier",
-                                 i + 1, shmId, semId);
+        if (children[i] > 0 && kill(children[i], SIGTERM) == -1 && errno != ESRCH)
+            perror("kill");
+    }
+
+    for (int i = 0; i < count; i++)
+    {
+        if (children[i] <= 0)
+            continue;
+        while (waitpid(children[i], nullptr, 0) == -1)
+        {
+            if (errno == EINTR)
+                continue;
+            perror("waitpid");
+            break;
+        }
+    }
+}
+
+int runProcesses(int shmId, int semId, Warehouse& warehouse,
+                 int conveyorShmId, Conveyor& conveyor)
+{
+    const int supplierCount = 4;
+    const int stationCount = 2;
+    const int total = supplierCount + stationCount + 1;
+    pid_t children[total]{};
+
+    // Kolejnosc w tablicy: P1-P4, S1-S2, odbiorca.
+    for (int i = 0; i < total; i++)
+    {
+        if (i < supplierCount)
+            children[i] = startProcess("./build/supplier", "supplier",
+                                       i + 1, shmId, semId);
+        else if (i < supplierCount + stationCount)
+            children[i] = startProcess("./build/station", "station",
+                                       i - supplierCount + 1, shmId, semId, conveyorShmId);
+        else
+            children[i] = startProcess("./build/receiver", "receiver",
+                                       0, conveyorShmId, semId);
+
+        if (children[i] == -1)
+        {
+            stopChildren(children, total);
+            return 1;
+        }
+    }
+
+    int suppliersLeft = supplierCount;
+    int stationsLeft = stationCount;
+
+    // Czekamy na dowolne dziecko, aby szybko wykryc awarie odbiorcy.
+    for (int left = total; left > 0; left--)
+    {
+        int status;
+        pid_t pid;
+        do
+        {
+            pid = waitpid(-1, &status, 0);
+        }
+        while (pid == -1 && errno == EINTR);
 
         if (pid == -1)
         {
-            result = 1;
-            break;
+            perror("waitpid");
+            stopChildren(children, total);
+            return 1;
         }
 
-        suppliers[i] = pid;
-        supplierCount++;
-    }
+        int index = 0;
+        while (index < total && children[index] != pid)
+            index++;
 
-    // Uruchomienie stanowisk produkcyjnych
-    if (result == 0)
-    {
-        for (int i = 0; i < 2; i++)
+        if (index == total)
         {
-            pid_t pid = startProcess("./build/station", "station",
-                                     i + 1, shmId, semId);
-
-            if (pid == -1)
-            {
-                result = 1;
-                break;
-            }
-
-            stations[i] = pid;
-            stationCount++;
+            stopChildren(children, total);
+            return 1;
         }
-    }
 
-    // Oczekiwanie na zakonczenie dostawcow
-    for (int i = 0; i < supplierCount; i++)
-    {
-        if (!waitForProcess(suppliers[i]))
+        children[index] = 0;
+        std::cout << "Rodzic odebral status procesu PID: " << pid << std::endl;
+
+        bool ok = WIFEXITED(status) && WEXITSTATUS(status) == 0;
+        if (ok && index < supplierCount)
         {
-            result = 1;
+            suppliersLeft--;
+            if (suppliersLeft == 0)
+                ok = finishDeliveries(warehouse, semId);
         }
-    }
-
-    // Powiadomienie stanowisk o zakonczeniu dostaw
-    if (!finishDeliveries(warehouse, semId))
-    {
-        result = 1;
-
-        // Awaryjne zakonczenie stanowisk po bledzie IPC
-        for (int i = 0; i < stationCount; i++)
+        else if (ok && index < supplierCount + stationCount)
         {
-            if (kill(stations[i], SIGTERM) == -1 && errno != ESRCH)
-            {
-                perror("kill");
-            }
+            stationsLeft--;
+            if (stationsLeft == 0)
+                ok = finishProduction(conveyor, semId);
         }
-    }
 
-    // Oczekiwanie na zakonczenie stanowisk
-    for (int i = 0; i < stationCount; i++)
-    {
-        if (!waitForProcess(stations[i]))
+        if (!ok)
         {
-            result = 1;
+            std::cerr << "Blad procesu lub komunikacji IPC, PID: " << pid << '\n';
+            stopChildren(children, total);
+            return 1;
         }
     }
-
-    return result;
+    return 0;
 }
