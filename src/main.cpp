@@ -77,7 +77,8 @@ int main()
               << " | Udzwig: " << conveyor->maxWeight << std::endl;
 
     // Rodzic powiadamia odbiorce o zakonczeniu produkcji.
-    int result = runProcesses(shmId, semId, *warehouse, conveyorShmId, *conveyor);
+    int result = runProcesses(shmId, semId, *warehouse,
+                              conveyorShmId, *conveyor, config.truckCapacity);
 
     std::cout << "\n----- STAN MAGAZYNU -----\n";
     for (int i = 0; i < 4; i++)

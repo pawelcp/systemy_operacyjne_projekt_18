@@ -20,6 +20,9 @@ WAREHOUSE_HEADERS = src/warehouse/warehouse.h src/warehouse/component.h src/ware
 CONVEYOR_SOURCES = src/conveyor/conveyor.cpp
 CONVEYOR_HEADERS = src/conveyor/conveyor.h src/conveyor/product.h
 
+TRUCK_SOURCES = src/truck/truck.cpp
+TRUCK_HEADERS = src/truck/truck.h
+
 COMMON_HEADERS = $(IPC_HEADERS) $(WAREHOUSE_HEADERS) $(CONVEYOR_HEADERS)
 
 all: $(TARGET) $(SUPPLIER) $(STATION) $(RECEIVER)
@@ -41,8 +44,8 @@ $(STATION): src/processes/station.cpp $(IPC_SOURCES) $(WAREHOUSE_SOURCES) $(CONV
 	$(CXX) $(CXXFLAGS) src/processes/station.cpp $(IPC_SOURCES) $(WAREHOUSE_SOURCES) $(CONVEYOR_SOURCES) -o $@
 
 # Kompilacja odbiorcy
-$(RECEIVER): src/processes/receiver.cpp $(IPC_SOURCES) $(CONVEYOR_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
-	$(CXX) $(CXXFLAGS) src/processes/receiver.cpp $(IPC_SOURCES) $(CONVEYOR_SOURCES) -o $@
+$(RECEIVER): src/processes/receiver.cpp $(TRUCK_SOURCES) $(TRUCK_HEADERS) $(IPC_SOURCES) $(CONVEYOR_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) src/processes/receiver.cpp $(TRUCK_SOURCES) $(IPC_SOURCES) $(CONVEYOR_SOURCES) -o $@
 
 run: all
 	./$(TARGET)

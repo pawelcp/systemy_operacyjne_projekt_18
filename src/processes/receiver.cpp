@@ -1,15 +1,32 @@
 #include "ipc/sharedMemory.h"
 #include "ipc/semaphores.h"
 #include "conveyor/conveyor.h"
+#include "truck/truck.h"
+#include <random>
 #include <iostream>
 #include <sstream>
 #include <unistd.h>
 
+// Przejazd i rozladunek odbywaja sie poza blokada tasmy.
+static void deliverLoad(Truck& truck, int seconds)
+{
+    std::cout << "Ciezarowka " << truck.id << " wyjezdza | Ladunek: "
+              << truck.loadedProducts << "/" << truck.capacity
+              << " | Czas trasy: " << seconds << " s" << std::endl;
+
+    sleep(seconds);
+    unloadTruck(truck);
+    std::cout << "Ciezarowka " << truck.id << " wrocila" << std::endl;
+}
+
 // Odbiorca zdejmuje produkty w kolejnosci FIFO.
-static bool receiveProducts(Conveyor& conveyor, int semId)
+static bool receiveProducts(Conveyor& conveyor, int semId, Truck& truck)
 {
     ProductType* products = getConveyorProducts(&conveyor);
     int received = 0;
+    int trips = 0;
+    std::mt19937 generator(getpid());
+    std::uniform_int_distribution<int> tripTime(1, 3);
 
     while (true)
     {
@@ -19,8 +36,17 @@ static bool receiveProducts(Conveyor& conveyor, int semId)
         ProductType type;
         if (takeProduct(conveyor, products, type))
         {
+            // Pelna ciezarowka wyjezdza przed kolejnym pobraniem.
+            if (!loadProduct(truck))
+            {
+                std::cerr << "Blad zaladunku ciezarowki\n";
+                unlockConveyor(semId);
+                return false;
+            }
+
             received++;
             std::cout << "Odbiorca pobral S" << static_cast<int>(type)
+                      << " | Ladunek: " << truck.loadedProducts << "/" << truck.capacity
                       << " | Na tasmie: " << conveyor.count
                       << " | Masa: " << conveyor.currentWeight << std::endl;
 
@@ -35,8 +61,11 @@ static bool receiveProducts(Conveyor& conveyor, int semId)
             if (!unlockConveyor(semId) || !ok)
                 return false;
 
-            // Tymczasowa symulacja zaladunku poza sekcja krytyczna
-            sleep(1);
+            if (isTruckFull(truck))
+            {
+                deliverLoad(truck, tripTime(generator));
+                trips++;
+            }
             continue;
         }
 
@@ -45,7 +74,16 @@ static bool receiveProducts(Conveyor& conveyor, int semId)
         {
             if (!unlockConveyor(semId))
                 return false;
-            std::cout << "Odbiorca | Odebrano: " << received << std::endl;
+            // Tymczasowa zasada do czasu wdrozenia polecen dyrektora.
+            if (truck.loadedProducts > 0)
+            {
+                std::cout << "Koniec produkcji - ostatni niepelny kurs" << std::endl;
+                deliverLoad(truck, tripTime(generator));
+                trips++;
+            }
+
+            std::cout << "Odbiorca | Odebrano: " << received
+                      << " | Kursy: " << trips << std::endl;
             return true;
         }
 
@@ -57,7 +95,7 @@ static bool receiveProducts(Conveyor& conveyor, int semId)
     }
 }
 
-static bool parseId(const char* input, int& id)
+static bool parseNonNegativeInt(const char* input, int& id)
 {
     std::istringstream stream(input);
     char extra;
@@ -66,10 +104,11 @@ static bool parseId(const char* input, int& id)
 
 int main(int argc, char* argv[])
 {
-    int conveyorShmId, semId;
-    if (argc != 3 || !parseId(argv[1], conveyorShmId) || !parseId(argv[2], semId))
+    int conveyorShmId, semId, capacity;
+    if (argc != 4 || !parseNonNegativeInt(argv[1], conveyorShmId) ||
+        !parseNonNegativeInt(argv[2], semId) || !parseNonNegativeInt(argv[3], capacity) || capacity == 0)
     {
-        std::cerr << "Uzycie: ./build/receiver <ID tasmy> <ID semaforow>\n";
+        std::cerr << "Uzycie: ./build/receiver <ID tasmy> <ID semaforow> <ladownosc>\n";
         return 1;
     }
 
@@ -77,7 +116,8 @@ int main(int argc, char* argv[])
     if (!conveyor)
         return 1;
 
-    bool ok = receiveProducts(*conveyor, semId);
+    Truck truck{1, capacity, 0};
+    bool ok = receiveProducts(*conveyor, semId, truck);
     if (!detachSharedMemory(conveyor))
         ok = false;
 

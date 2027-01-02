@@ -11,7 +11,7 @@
 // Uruchomienie procesu potomnego
 static pid_t startProcess(const char* path, const char* name,
                           int type, int shmId, int semId,
-                          int conveyorShmId = -1)
+                          int conveyorShmId = -1, int truckCapacity = 0)
 {
     pid_t childPid = fork();
 
@@ -28,10 +28,12 @@ static pid_t startProcess(const char* path, const char* name,
         std::string sharedMemoryId = std::to_string(shmId);
         std::string semaphoreId = std::to_string(semId);
 
-        // Odbiorca potrzebuje tylko ID tasmy i semaforow.
+        // Odbiorca dostaje ID tasmy, ID semaforow i ladownosc L.
         if (type == 0)
         {
-            execl(path, name, sharedMemoryId.c_str(), semaphoreId.c_str(), nullptr);
+            std::string capacity = std::to_string(truckCapacity);
+            execl(path, name, sharedMemoryId.c_str(), semaphoreId.c_str(),
+                  capacity.c_str(), nullptr);
         }
         else if (conveyorShmId == -1)
         {
@@ -137,7 +139,7 @@ static void stopChildren(pid_t children[], int count)
 }
 
 int runProcesses(int shmId, int semId, Warehouse& warehouse,
-                 int conveyorShmId, Conveyor& conveyor)
+                 int conveyorShmId, Conveyor& conveyor, int truckCapacity)
 {
     const int supplierCount = 4;
     const int stationCount = 2;
@@ -155,7 +157,7 @@ int runProcesses(int shmId, int semId, Warehouse& warehouse,
                                        i - supplierCount + 1, shmId, semId, conveyorShmId);
         else
             children[i] = startProcess("./build/receiver", "receiver",
-                                       0, conveyorShmId, semId);
+                                       0, conveyorShmId, semId, -1, truckCapacity);
 
         if (children[i] == -1)
         {
